@@ -23,6 +23,8 @@ use std::time::Instant;
 use tokio::sync::Semaphore;
 use tracing::{debug, warn};
 
+use crate::vision_manager::CaptureMode;
+
 /// Limits concurrent OCR tasks to avoid CPU spikes when multiple monitors
 /// trigger capture simultaneously.
 static OCR_SEMAPHORE: OnceLock<Semaphore> = OnceLock::new();
@@ -48,6 +50,8 @@ pub struct CaptureContext<'a> {
     pub languages: Vec<screenpipe_core::Language>,
     /// When Some, this frame references another frame's elements (dedup).
     pub elements_ref_frame_id: Option<i64>,
+    /// Capture mode: Full (screenshots) or TextOnly (accessibility only)
+    pub capture_mode: CaptureMode,
 }
 
 /// Result of a paired capture operation.
@@ -87,17 +91,26 @@ pub async fn paired_capture(
 ) -> Result<PairedCaptureResult> {
     let start = Instant::now();
 
-    // Write JPEG snapshot to disk
-    let snapshot_path = ctx
-        .snapshot_writer
-        .write(&ctx.image, ctx.captured_at, ctx.monitor_id)?;
-    let snapshot_path_str = snapshot_path.to_string_lossy().to_string();
-
-    debug!(
-        "paired_capture: snapshot written in {:?} (trigger={})",
-        start.elapsed(),
-        ctx.capture_trigger
-    );
+    // Write JPEG snapshot to disk (skip in text-only mode)
+    let snapshot_path_str = if ctx.capture_mode == CaptureMode::Full {
+        let snapshot_path = ctx
+            .snapshot_writer
+            .write(&ctx.image, ctx.captured_at, ctx.monitor_id)?;
+        let path = snapshot_path.to_string_lossy().to_string();
+        debug!(
+            "paired_capture: snapshot written in {:?} (trigger={})",
+            start.elapsed(),
+            ctx.capture_trigger
+        );
+        path
+    } else {
+        // In text-only mode, no screenshot is saved
+        debug!(
+            "paired_capture: text-only mode, skipping screenshot (trigger={})",
+            ctx.capture_trigger
+        );
+        String::new()
+    };
 
     // --- Check if accessibility tree already provides text ---
     // When the tree snapshot has text we skip OCR entirely. This avoids

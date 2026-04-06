@@ -11,6 +11,7 @@
 use crate::hot_frame_cache::{HotFrame, HotFrameCache};
 use crate::paired_capture::{paired_capture, CaptureContext, PairedCaptureResult};
 use crate::power::PowerProfile;
+use crate::vision_manager::CaptureMode;
 use anyhow::Result;
 use chrono::Utc;
 use screenpipe_a11y::tree::TreeWalkerConfig;
@@ -218,6 +219,7 @@ pub async fn event_driven_capture_loop(
     pause_on_drm_content: bool,
     languages: Vec<screenpipe_core::Language>,
     power_profile_rx: Option<watch::Receiver<PowerProfile>>,
+    capture_mode: CaptureMode,
 ) -> Result<()> {
     info!(
         "event-driven capture started for monitor {} (device: {})",
@@ -286,6 +288,7 @@ pub async fn event_driven_capture_loop(
             last_db_write,
             None, // first capture — no elements ref
             &mut walk_budget,
+            capture_mode,
         )
         .await
         {
@@ -523,6 +526,7 @@ pub async fn event_driven_capture_loop(
                         last_db_write,
                         elements_ref,
                         &mut walk_budget,
+                        capture_mode,
                     ),
                 )
                 .await;
@@ -759,15 +763,22 @@ async fn do_capture(
     last_db_write: Instant,
     elements_ref_frame_id: Option<i64>,
     walk_budget: &mut screenpipe_a11y::budget::AppWalkBudget,
+    capture_mode: CaptureMode,
 ) -> Result<CaptureOutput> {
     let captured_at = Utc::now();
 
-    // Take screenshot
-    let (image, capture_dur) = capture_monitor_image(monitor).await?;
-    debug!(
-        "screenshot captured in {:?} for monitor {}",
-        capture_dur, monitor_id
-    );
+    // Take screenshot (skip in text-only mode)
+    let image = if capture_mode == CaptureMode::Full {
+        let (img, capture_dur) = capture_monitor_image(monitor).await?;
+        debug!(
+            "screenshot captured in {:?} for monitor {}",
+            capture_dur, monitor_id
+        );
+        img
+    } else {
+        // Create a dummy image for text-only mode
+        image::DynamicImage::new_rgba8(1, 1)
+    };
 
     // Walk accessibility tree on blocking thread (AX APIs are synchronous).
     // Apply adaptive budget overrides: expensive apps (Electron/Discord) get
@@ -957,6 +968,7 @@ async fn do_capture(
         use_pii_removal,
         languages: languages.to_vec(),
         elements_ref_frame_id,
+        capture_mode,
     };
 
     let result = paired_capture(&ctx, tree_snapshot.as_ref()).await?;

@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::vision_manager::VisionManagerConfig;
+use crate::vision_manager::{CaptureMode, VisionManagerConfig};
 
 /// Unified recording configuration used by both the CLI binary and the Tauri embedded server.
 /// Replaces the former `EmbeddedServerConfig` and eliminates duplicate field mapping.
@@ -106,6 +106,9 @@ pub struct RecordingConfig {
 
     /// Per-day schedule rules (only used when schedule_enabled is true).
     pub schedule_rules: Vec<screenpipe_config::ScheduleRule>,
+
+    /// Capture mode: Full (screenshots + OCR + accessibility) or TextOnly (accessibility only).
+    pub capture_mode: CaptureMode,
 }
 
 impl RecordingConfig {
@@ -192,6 +195,7 @@ impl RecordingConfig {
                 .unwrap_or_default(),
             schedule_enabled: settings.schedule_enabled,
             schedule_rules: settings.schedule_rules.clone(),
+            capture_mode: CaptureMode::Full,
         }
     }
 
@@ -250,6 +254,7 @@ impl RecordingConfig {
             ignore_incognito_windows: self.ignore_incognito_windows,
             pause_on_drm_content: self.pause_on_drm_content,
             languages: self.languages.clone(),
+            capture_mode: self.capture_mode,
         }
     }
 }

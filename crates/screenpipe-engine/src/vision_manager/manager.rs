@@ -20,6 +20,21 @@ use crate::event_driven_capture::{CaptureTrigger, TriggerSender};
 use crate::hot_frame_cache::HotFrameCache;
 use crate::power::PowerProfile;
 
+/// Capture mode for VisionManager
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureMode {
+    /// Full capture: screenshots + OCR + accessibility
+    Full,
+    /// Text-only: accessibility only, no screenshots or OCR
+    TextOnly,
+}
+
+impl Default for CaptureMode {
+    fn default() -> Self {
+        CaptureMode::Full
+    }
+}
+
 /// Configuration for VisionManager
 #[derive(Clone)]
 pub struct VisionManagerConfig {
@@ -39,6 +54,8 @@ pub struct VisionManagerConfig {
     pub pause_on_drm_content: bool,
     /// Languages for OCR recognition.
     pub languages: Vec<screenpipe_core::Language>,
+    /// Capture mode: Full (screenshots + OCR + accessibility) or TextOnly (accessibility only)
+    pub capture_mode: CaptureMode,
 }
 
 /// Status of the VisionManager
@@ -281,10 +298,11 @@ impl VisionManager {
         let pause_on_drm_content = self.config.pause_on_drm_content;
         let languages = self.config.languages.clone();
         let power_profile_rx = self.power_profile_rx.clone();
+        let capture_mode = self.config.capture_mode;
 
         info!(
-            "Starting event-driven capture for monitor {} (device: {})",
-            monitor_id, device_name
+            "Starting event-driven capture for monitor {} (device: {}, mode: {:?})",
+            monitor_id, device_name, capture_mode
         );
 
         let handle = self.vision_handle.spawn(async move {
@@ -307,6 +325,7 @@ impl VisionManager {
                 pause_on_drm_content,
                 languages,
                 power_profile_rx,
+                capture_mode,
             )
             .await
             {
