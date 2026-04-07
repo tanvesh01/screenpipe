@@ -226,7 +226,7 @@ pub async fn event_driven_capture_loop(
         monitor_id, device_name
     );
 
-    let mut visual_check_enabled = config.visual_check_interval_ms > 0;
+    let mut visual_check_enabled = config.visual_check_interval_ms > 0 && capture_mode == CaptureMode::Full;
     let mut visual_check_interval = Duration::from_millis(config.visual_check_interval_ms);
     let mut visual_change_threshold = config.visual_change_threshold;
 
@@ -265,7 +265,9 @@ pub async fn event_driven_capture_loop(
     // Also seeds the frame comparer so subsequent visual-change checks work.
     // Skip if screen is locked — avoids storing black frames from sleep/lock.
     // Pre-capture DRM gate: skip if DRM content is focused (AX-only, no SCK).
-    if !crate::sleep_monitor::screen_is_locked()
+    // Skip in TextOnly mode — no screen capture APIs.
+    if capture_mode == CaptureMode::Full
+        && !crate::sleep_monitor::screen_is_locked()
         && !crate::drm_detector::pre_capture_drm_check(pause_on_drm_content, None)
     {
         // Small delay to let the monitor settle after startup
@@ -383,7 +385,7 @@ pub async fn event_driven_capture_loop(
                 state.config.jpeg_quality = profile.jpeg_quality;
                 visual_check_interval = Duration::from_millis(profile.visual_check_interval_ms);
                 visual_change_threshold = profile.visual_change_threshold;
-                visual_check_enabled = profile.visual_check_interval_ms > 0;
+                visual_check_enabled = profile.visual_check_interval_ms > 0 && capture_mode == CaptureMode::Full;
             }
         }
 
